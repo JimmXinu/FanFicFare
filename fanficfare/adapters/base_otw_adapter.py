@@ -233,7 +233,11 @@ class BaseOTWAdapter(BaseSiteAdapter):
             else:
                 raise exceptions.AdultCheckRequired(self.url)
 
-        if "Sorry, we couldn&#x27;t find the work you were looking for." in data:
+        if "Sorry, we couldn&#x27;t find the work you were looking for." in data \
+                or re.search(r'<div class="[^"]*\berror-404\b', data) \
+                or re.search(r'<div class="[^"]*\berror-404\b', meta):
+            ## AO3's generic 404 page (such as one stored in the browser
+            ## cache) has no work to read metadata from.
             raise exceptions.StoryDoesNotExist(self.url)
 
         ## duplicate of check above for login-required stories that
