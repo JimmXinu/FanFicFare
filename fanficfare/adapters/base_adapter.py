@@ -1146,6 +1146,16 @@ try to download.</p>
                 # except AttributeError as ae:
                 #     logger.info("Parsing for normalize_text_links failed...")
 
+        # find_all() below only visits descendants, so the tag passed
+        # in (e.g. a <pre> holding the whole chapter) needs the same
+        # renaming applied separately.
+        if soup.name in self.getConfigList('replace_tags_with_spans',['u']):
+            soup['class']=soup.name
+            soup.name='span'
+        if soup.name in ['center']:
+            soup['class']=soup.name
+            soup.name='div'
+
         try:
             # python doesn't have a do-while loop.
             found_empty=True
