@@ -72,11 +72,12 @@ class FlareSolverr_ProxyFetcher(RequestsFetcher):
                    'url':url,
                    #'userAgent': 'Mozilla/5.0',
                    'maxTimeout': int(self.getConfig("flaresolverr_proxy_timeout","59000")),
-                   # download:True causes response to be base64 encoded
-                   # which makes images work.
-                   'cookies':cookiejar_to_jsonable(filter_cookies(self.get_cookiejar(),url)),
                    'postData':encode_params(parameters),
                    }
+        if self.getConfig("flaresolverr_send_cookies", True):
+            cookies = cookiejar_to_jsonable(filter_cookies(self.get_cookiejar(), url))
+            if cookies:
+                fs_data['cookies'] = cookies
         if self.getConfig('use_flaresolverr_proxy') == 'withimages':
             # download param removed in FlareSolverr v2+, but optional
             # for FFF users still on FlareSolver v1.
