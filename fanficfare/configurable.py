@@ -204,6 +204,7 @@ def get_valid_set_options():
                'use_nsapa_proxy':(None,None,boollist),
                'use_flaresolverr_proxy':(None,None,boollist+['withimages','directimages']),
                'use_flaresolverr_session':(None,None,boollist),
+               'flaresolverr_send_cookies':(None,None,boollist),
                'use_camoufox':(None,None,boollist+['directimages']),
                'do_camoufox_warmup':(None,None,boollist),
 
