@@ -19,6 +19,7 @@ import collections
 import email
 import imaplib
 import re
+import requests
 
 from urllib.request import urlopen
 from urllib.parse import urljoin
@@ -168,29 +169,45 @@ class GetURLs:
         # times now...
         if foremail and ('click' in href or 'fiction/chapter' in href) and 'royalroad' in href:
             logger.debug("Doing royalroad click through link workaround(%s)"%href)
-            try:
-                if not self.saved_royalroad_adapter:
-                    adapter = adapters.getAdapter(self.configuration,"royalroad.com",anyurl=True)
-                    fake_story_url = adapter.getSiteExampleURLs().split()[0]
-                    rr_configuration = self.get_configuration(fake_story_url)
-                    adapter = self.saved_royalroad_adapter = adapters.getAdapter(rr_configuration,fake_story_url)
-                    ## Login added per #1429
-                    adapter.performLogin()
-                else:
-                    ## BE WARNED - reusing the same adapter saves
-                    ## doing login and loading inis again, but it is
-                    ## kinda sketchy using the same adapter with
-                    ## *different* URLs.  But we're only using
-                    ## get_request_redirected().  Think very carefully
-                    ## before doing it again.
-                    adapter = self.saved_royalroad_adapter
-                redirecthref = adapter.get_request_redirected(href)[1]
-                logger.debug("Royalroad email-click: %s"%href)
-                logger.debug("Royalroad redirect to: %s"%redirecthref)
-                href = redirecthref.replace('&index=1','')
-            except Exception as e:
-                raise
-                logger.warning("Skipping royalroad email URL %s, got HTTP error %s"%(href,e))
+            unwrapped = False
+            if 'click' in href:
+                try:
+                    resp = requests.head(href, allow_redirects=False, timeout=15)
+                    location = resp.headers.get('location') or resp.headers.get('Location')
+                    if resp.status_code not in (301, 302, 303, 307, 308) or not location:
+                        resp = requests.get(href, allow_redirects=False, timeout=15)
+                        location = resp.headers.get('location') or resp.headers.get('Location')
+                    if resp.status_code in (301, 302, 303, 307, 308) and location:
+                        redirecthref = urljoin(href, location)
+                        logger.debug("Royalroad email-click (no-redirect): %s -> %s"%(href, redirecthref))
+                        href = redirecthref.replace('&index=1','')
+                        unwrapped = True
+                except requests.RequestException as e:
+                    logger.warning("Failed no-redirect unwrap for royalroad email URL %s, got error %s"%(href, e))
+            if (not unwrapped or 'fiction/chapter' in href) and 'royalroad' in href:
+                try:
+                    if not self.saved_royalroad_adapter:
+                        adapter = adapters.getAdapter(self.configuration,"royalroad.com",anyurl=True)
+                        fake_story_url = adapter.getSiteExampleURLs().split()[0]
+                        rr_configuration = self.get_configuration(fake_story_url)
+                        adapter = self.saved_royalroad_adapter = adapters.getAdapter(rr_configuration,fake_story_url)
+                        ## Login added per #1429
+                        adapter.performLogin()
+                    else:
+                        ## BE WARNED - reusing the same adapter saves
+                        ## doing login and loading inis again, but it is
+                        ## kinda sketchy using the same adapter with
+                        ## *different* URLs.  But we're only using
+                        ## get_request_redirected().  Think very carefully
+                        ## before doing it again.
+                        adapter = self.saved_royalroad_adapter
+                    redirecthref = adapter.get_request_redirected(href)[1]
+                    logger.debug("Royalroad email-click: %s"%href)
+                    logger.debug("Royalroad redirect to: %s"%redirecthref)
+                    href = redirecthref.replace('&index=1','')
+                except Exception as e:
+                    raise
+                    logger.warning("Skipping royalroad email URL %s, got HTTP error %s"%(href,e))
         if '/../' in href:
             ## For mcstories.com, see #1160 All my attempts to use
             ## urljoin() got uncomfortably complex in the face of
