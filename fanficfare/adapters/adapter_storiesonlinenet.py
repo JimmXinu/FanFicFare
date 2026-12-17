@@ -140,7 +140,7 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
         params['cmd'] = 'LOGIN'
         form_tag = soup.find('form')
         if form_tag.has_attr('action'):
-            postAction = ['action']
+            postAction = form_tag['action']
         else:
             postAction = '/'
         postUrl = urljoin(useurl,postAction)
