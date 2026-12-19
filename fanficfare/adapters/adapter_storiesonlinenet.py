@@ -26,7 +26,7 @@ from ..htmlcleanup import stripHTML
 from .. import exceptions as exceptions
 
 
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from .base_adapter import BaseSiteAdapter,  makeDate
 
@@ -279,19 +279,10 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
             self.story.setMetadata('authorUrl','https://' + self.getSiteDomain() + '/')
 
 
-        # Some books have a cover in the index page.
-        # Samples are:
-        #     https://storiesonline.net/s/11999
-        #     https://storiesonline.net/s/10823
         if get_cover:
-            # logger.debug("Looking for the cover image...")
-            cover_url = ""
-            img = soup.find('img')
+            img = soup.find('img', id='cover', src=True) or soup.find('img', src=True)
             if img:
-                cover_url=img['src']
-            # logger.debug("cover_url: %s"%cover_url)
-            if cover_url:
-                self.setCoverImage(url,cover_url)
+                self.setStoryCover(url, img['src'])
 
         # Remove all the metadata elements to leave and preamble text. This is usually
         # a notice or a forward.
@@ -311,6 +302,17 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
         if len(soup.contents ) > 0 and (len(soup.text.strip()) > 0 or len(soup.find_all('img')) > 0):
             self.story.setMetadata('notice', self.utf8FromSoup(url, soup))
 
+    def setStoryCover(self, story_url, cover_url):
+        source = urlsplit(urljoin(story_url, cover_url))
+        path = '/i/' + self.story.getMetadata('storyId')
+        if source.hostname == self.getSiteDomain() == 'storiesonline.net' and source.path in (path + '-t', path + '-w'):
+            # StoriesOnline serves separate tall and wide cover renditions.
+            portrait = source._replace(path=path + '-t').geturl()
+            cover_set = self.setCoverImage(story_url, portrait)[0]
+            if cover_set and not cover_set.startswith('failedtoload'):
+                return
+            cover_url = source._replace(path=path + '-w').geturl()
+        self.setCoverImage(story_url, cover_url)
 
     def getStoryMetadataFromAuthorPage(self):
         # surprisingly, the detailed page does not give enough details, so go to author's page
