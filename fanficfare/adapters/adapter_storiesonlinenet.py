@@ -324,12 +324,9 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
             for cat in title_cell.find_all('div', {'class' : 'typediv'}):
                 self.story.addToList('genre',cat.text)
 
-            # in lieu of word count.
-            self.story.setMetadata('size', story_row.find('td', {'class' : 'num'}).text)
+            self.parseSizeAndWordCount(story_row.find('td', class_='num'), fallback_size=True)
 
-            score = story_row.findNext('th', {'class' : 'ynum'}).text
-            if re.match(r"[\d,\.]+",score):
-                self.story.setMetadata('score', score)
+            self.parseScore(story_row.find_next('th', class_='ynum'))
 
             description_element = story_row.findNext('td', {'class' : 'lc4'})
             # logger.debug(description_element)
@@ -469,19 +466,25 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
         except:
             raise
 
-        # There's nothing around the desc to grab it by, and there's a
-        # variable number of links before it.
-        for line in description_element.contents:
-            content = stripHTML(line)
-            line = str(line)
-            if content == '' or line.strip() == '' or line.startswith("<span") or line.startswith("<br"):
-                # skip empty, <span (universe, series or context) and <br>.
-                # logger.debug("Discard: %s"%line)
-                pass
-            else:
-                # logger.debug("Use: %s"%line)
-                self.setDescription('https://'+self.host+'/s/'+self.story.getMetadata('storyId'),line)
-                break
+        story_id = self.story.getMetadata('storyId')
+        listing_link = re.compile(
+            r'^(?:https?://%s)?/library/(?:storyInfo|get_review)\.php\?id=%s(?:&|$)'
+            % (re.escape(self.host), re.escape(story_id))
+        )
+        for node in description_element.contents:
+            if node.name in ('span', 'br') or not stripHTML(node):
+                continue
+            # The listing can put More Info and Reviews in a div before the
+            # synopsis. Keep a div if it also contains prose.
+            if node.name == 'div' and node.find('a', href=listing_link):
+                outside_links = ''.join(
+                    text for text in node.strings
+                    if text.find_parent('a', href=listing_link) is None
+                )
+                if not outside_links.strip(' \t\r\n\u00a0[]()/'):
+                    continue
+            self.setDescription('https://'+self.host+'/s/'+story_id, str(node))
+            break
 
     def parseDate(self,label):
         # date is passed as a timestamp and converted in JS.  used to
@@ -509,6 +512,30 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
         # logger.debug('Have a date field label: "%s", noscript: "%s", timestamp: "%s", value: "%s"' % (label, noscript, timestamp, value))
         return value
 
+    def parseScore(self, value):
+        if value is None:
+            return
+        # Listings may prefix the score with a nonbreaking space.
+        score = stripHTML(value).partition('|')[0].strip()
+        if re.fullmatch(r'\d+(?:\.\d+)?', score):
+            self.story.setMetadata('score', score)
+
+    def parseSizeAndWordCount(self, value, fallback_size=False):
+        if value is None:
+            return
+        # Modern listings show both values, e.g. "444KB / 80,141 words |".
+        measurements = stripHTML(value).partition('|')[0]
+        size, _, words = measurements.partition('/')
+        size = size.strip()
+        match = re.fullmatch(r'(\d+(?:,\d{3})*(?:\.\d+)?)\s*(B|[KMGT]i?B)', size, re.I)
+        if match:
+            self.story.setMetadata('size', ' '.join(match.groups()))
+        elif fallback_size and size:
+            self.story.setMetadata('size', size)
+        match = re.fullmatch(r'(\d+(?:,\d{3})*)\s+words?', words.strip(), re.I)
+        if match:
+            self.story.setMetadata('numWords', match.group(1).replace(',', ''))
+
     def parseOtherAttributes(self, other_attribute_element):
         for b in other_attribute_element.find_all('b'):
             #logger.debug('Getting metadata: "%s"' % b)
@@ -517,15 +544,24 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
                 value = self.parseDate(b)
                 #logger.debug('Have a date field label: "%s", value: "%s"' % (label, value))
             else:
-                value = b.nextSibling
+                value = b.next_sibling
             #logger.debug('label: "%s", value: "%s"' % (label, value))
 
             if 'Sex' in label:  # storiesonline.net uses '<b>Sex Contents:</b> No Sex'
                 self.story.setMetadata('rating', value)
             if 'Age' in label:  # finestories.com,scifistories.com use '<b>Age Rating:</b> Older than XX | '
                 self.story.setMetadata('rating', value.split('|')[0])
-            if 'Score' in label and re.match(r"[\d,\.]+",value):
-                self.story.setMetadata('score', value)
+            if 'Score' in label:
+                self.parseScore(value)
+            if label in ('Size:', 'Votes:', 'Downloads:'):
+                if value is not None and not stripHTML(value):
+                    value = value.next_sibling
+                if label == 'Size:':
+                    self.parseSizeAndWordCount(value)
+                elif value is not None:
+                    count = stripHTML(value).partition('|')[0].strip()
+                    if re.fullmatch(r'\d+(?:,\d{3})*', count):
+                        self.story.setMetadata(label[:-1].lower(), count.replace(',', ''))
             if 'Tags' in label or 'Codes' in label:
                 for code in re.split(r'\s*,\s*', value.strip()):
                     self.story.addToList('sitetags', code)
