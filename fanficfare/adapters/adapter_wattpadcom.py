@@ -25,6 +25,12 @@ from .base_adapter import BaseSiteAdapter, makeDate
 from .. import exceptions as exceptions
 logger = logging.getLogger(__name__)
 
+def _title_text(title):
+    # Wattpad's JSON titles are text, not HTML. FanFicFare already handles
+    # ampersands and existing entities, but a literal '<' would start markup.
+    return title.replace('<', '&lt;') if title else title
+
+
 class WattpadComAdapter(BaseSiteAdapter):
     # All the API discovery work done by github user de3sw2aq1
     # Source: https://github.com/de3sw2aq1/wattpad-ebook-scraper/blob/master/scrape.py
@@ -120,7 +126,7 @@ class WattpadComAdapter(BaseSiteAdapter):
             self.story.setMetadata('rating', 'Mature')
 
         # title
-        self.story.setMetadata('title', storyInfo['title'])
+        self.story.setMetadata('title', _title_text(storyInfo['title']))
 
         # author
         self.story.setMetadata('authorId', storyInfo['user']['name'])
@@ -147,7 +153,7 @@ class WattpadComAdapter(BaseSiteAdapter):
         for part in storyInfo['parts']:
             chapterDate = makeDate(part["createDate"], self.getDateFormat())
             chaptermodifyDate = makeDate(part["modifyDate"], self.getDateFormat())
-            self.add_chapter(part["title"], part["url"], {
+            self.add_chapter(_title_text(part["title"]), part["url"], {
                     "date": chapterDate.strftime(self.getConfig("datechapter_format", self.getConfig("datePublished_format", self.getDateFormat()))),
                     "modifyDate": chaptermodifyDate.strftime(self.getConfig("datechapter_format", self.getConfig("datePublished_format", self.getDateFormat())))
                     },
