@@ -600,6 +600,7 @@ class BaseOTWAdapter(BaseSiteAdapter):
             chapfoot = chapter_dl_soup.find('div', {'class' : "end notes module"})
             if chapfoot != None:
                 chapfoot = chapfoot.find('blockquote')
+            if chapfoot != None:
                 append_tag(foot_notes_div,'b',self.getConfig("notelabel_chapterfootnotes","Notes for the Chapter:"))
                 foot_notes_div.append(chapfoot)
 
