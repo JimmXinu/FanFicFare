@@ -27,7 +27,7 @@ from html import escape as htmlescape
 
 def _unirepl(match):
     "Return the unicode string for a decimal number"
-    if match.group(1).startswith('x'):
+    if match.group(1).startswith(('x', 'X')):
         radix=16
         s = match.group(1)[1:]
     else:
@@ -49,9 +49,9 @@ def _replaceNumberEntities(data):
     # entities, including part of the next word if it's a-z.
     # "Don't&#8212ever&#8212do&#8212that&#8212again," becomes
     # "Don't&#8212e;ver&#8212d;o&#8212;that&#8212a;gain,"
-    # Also need to allow for 5 digit decimal entities &#27861;
-    # Last expression didn't allow for 2 digit hex correctly: &#xE9;
-    p = re.compile(r'&#(x[0-9a-fA-F]{,4}|[0-9]{,5})([0-9a-fA-F]*?);')
+    # Read the full code point, including supplementary characters such
+    # as &#128512; and &#x1F600;. Keep any SGML suffix after decimal digits.
+    p = re.compile(r'&#([xX][0-9a-fA-F]+|[0-9]+)([a-fA-F]*);')
     return p.sub(_unirepl, data)
 
 def _replaceNotEntities(data):
