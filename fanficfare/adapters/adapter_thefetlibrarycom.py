@@ -131,12 +131,14 @@ class TheFetLibraryComAdapter(BaseSiteAdapter):
         self.story.setMetadata('datePublished', parse_date(story['added']))
         self.story.setMetadata('dateUpdated', parse_date(story['updated']))
 
+        ## Chapter URLs count the parts: a story whose parts are
+        ## numbered 2 to 10 has chapter/1 to chapter/9.
         words = 0
-        for part in sorted(story.get('parts') or [], key=lambda p: p['number']):
-            if part.get('state', 'Published') != 'Published':
-                continue
-            self.add_chapter(part.get('title') or 'Chapter %s' % part['number'],
-                             '%s/chapter/%s' % (storyurl, part['number']))
+        parts = [ part for part in sorted(story.get('parts') or [], key=lambda p: p['number'])
+                  if part.get('state', 'Published') == 'Published' ]
+        for position, part in enumerate(parts, 1):
+            self.add_chapter(part.get('title') or 'Chapter %s' % position,
+                             '%s/chapter/%s' % (storyurl, position))
             words += part.get('wordCount') or 0
         if words:
             self.story.setMetadata('numWords', words)

@@ -95,6 +95,19 @@ def test_metadata(monkeypatch):
     assert requests == [SITE + '/story/aBcD1234']
 
 
+def test_chapter_urls_count_parts(monkeypatch):
+    """Parts numbered 2 and 3 (part 1 deleted) are chapter/1 and chapter/2."""
+    data = story()
+    data['parts'] = [{'number': 3, 'title': 'Third', 'state': 'Published'},
+                     {'number': 2, 'title': 'Second', 'state': 'Published'}]
+    adapter = make_adapter(STORYURL)
+    get_request, requests = fake_site({STORYURL: page('0-7', 'story', data)})
+    monkeypatch.setattr(adapter, 'get_request', get_request)
+    adapter.extractChapterUrlsAndMetadata()
+    assert [ (c['title'], c['url']) for c in adapter.chapterInfos ] == [
+        ('Second', STORYURL + '/chapter/1'), ('Third', STORYURL + '/chapter/2')]
+
+
 def test_series(monkeypatch):
     series = {'id': 'abc-123', 'canonicalKey': 'abc-123-the-series', 'name': 'The Series', 'isOrdered': True,
               'stories': [{'shortId': 'first111'}, {'shortId': 'aBcD1234'}]}
