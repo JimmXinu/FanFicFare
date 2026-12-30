@@ -213,6 +213,11 @@ class RoyalRoadAdapter(BaseSiteAdapter):
                     "login did not go through. Use the Calibre plugin "
                     "with use_camoufox:true and use_browser_cache:false "
                     "under [www.royalroad.com] in personal.ini." % email)
+            if "already logged in" in d.lower():
+                # RR answers a duplicate login with the form plus an
+                # 'already logged in' notice; the session is good.
+                logger.debug("RR reports already logged in; keeping session")
+                return True
             result_soup = self.make_soup(d)
             result_form = find_login_form(result_soup)
             if result_form is not None:

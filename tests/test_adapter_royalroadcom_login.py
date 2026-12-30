@@ -246,3 +246,33 @@ def test_captcha_form_submit_refailure_is_failed_to_login():
     with pytest.raises(exceptions.FailedToLogin) as excinfo:
         adapter.performLogin()
     assert 'login form again' in str(excinfo.value)
+
+
+ALREADY_LOGGED_IN_FORM = """
+<html><body>
+<form method="post" action="/account/login">
+  <input type="hidden" name="__RequestVerificationToken" value="TOK">
+  <input name="Email" type="email">
+  <input name="Password" type="password">
+  <input type="hidden" name="cf-turnstile-response" value="">
+</form>
+<span>already logged in as someone</span>
+</body></html>
+"""
+
+
+def test_already_logged_in_refailure_is_success():
+    """RR answers a duplicate login with the form plus an 'already
+    logged in' notice; the session is authenticated, so this must not
+    be reported as a login failure."""
+    class FakeFetcher:
+        def submit_form(self, url, fields, submit=''):
+            return ALREADY_LOGGED_IN_FORM.encode('utf8')
+
+    adapter = make_captcha_adapter(FakeFetcher())
+
+    def fail_post(url, params, usecache=True):
+        raise AssertionError('post_request must not run when form submit works')
+    adapter.post_request = fail_post
+
+    assert adapter.performLogin() is True
