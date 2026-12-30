@@ -59,6 +59,18 @@ ALREADY_LOGGED_IN_PAGE = """
 """
 
 
+LOGIN_FORM_CAPTCHA = """
+<html><head><title>Sign In | Royal Road</title></head><body>
+<form method="post" action="/account/login">
+  <input type="hidden" name="__RequestVerificationToken" value="TOK">
+  <input name="Email" type="email">
+  <input name="Password" type="password">
+  <input type="hidden" name="cf-turnstile-response" value="">
+  <input type="hidden" name="g-recaptcha-response" value="">
+</form></body></html>
+"""
+
+
 def make_adapter(get_page, post_page, password='secret'):
     adapter = RoyalRoadAdapter.__new__(RoyalRoadAdapter)
     adapter.username = 'NoneGiven'
@@ -113,6 +125,15 @@ def test_login_form_returned_after_post_is_a_failure():
     assert 'login form again' in str(excinfo.value)
 
 
+def test_captcha_form_refailure_explains_turnstile():
+    adapter = make_adapter(LOGIN_FORM_CAPTCHA, LOGIN_FORM_CAPTCHA)
+    with pytest.raises(exceptions.FailedToLogin) as excinfo:
+        adapter.performLogin()
+    assert 'login form again' in str(excinfo.value)
+    assert 'CAPTCHA' in str(excinfo.value)
+    assert 'camoufox' in str(excinfo.value)
+
+
 def test_bot_wall_on_post_is_failed_to_login():
     adapter = make_adapter(LOGIN_FORM, ANUBIS_PAGE)
     with pytest.raises(exceptions.FailedToLogin) as excinfo:
@@ -127,8 +148,6 @@ def test_no_password_configured_skips_login():
 
 
 class CountingFetcher(Fetcher):
-    """Base fetcher that records network calls and serves canned pages."""
-
     def __init__(self):
         super(CountingFetcher, self).__init__(lambda key, default='': '',
                                               lambda key, default=None: default)
@@ -141,12 +160,6 @@ class CountingFetcher(Fetcher):
 
 
 def test_login_requests_bypass_basic_cache():
-    """royalroad defaults set use_basic_cache:true and the Calibre
-    plugin shares one BasicCache across stories, so the login GET and
-    POST must never be served from it: a cached login page replays a
-    stale __RequestVerificationToken and the login POST never runs.
-    Drives the real Requestable+BasicCache chain; the stubbed
-    performLogin tests above cannot see the cache layer."""
     fetcher = CountingFetcher()
     BasicCacheDecorator(BasicCache()).decorate_fetcher(fetcher)
 

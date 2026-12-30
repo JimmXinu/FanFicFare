@@ -239,9 +239,20 @@ class RoyalRoadAdapter(BaseSiteAdapter):
                 "with use_camoufox:true and use_browser_cache:false "
                 "under [www.royalroad.com] in personal.ini." % email)
         result_soup = self.make_soup(d)
-        if find_login_form(result_soup) is not None:
+        result_form = find_login_form(result_soup)
+        if result_form is not None:
             logger.info("Failed to login to URL %s as %s -- still on "
                         "login form after POST" % (loginUrl, email))
+            if result_form.find('input',
+                                {'name': re.compile(r'captcha|turnstile', re.I)}):
+                raise exceptions.FailedToLogin(
+                    self.url,
+                    "Failed to login as %s -- RoyalRoad returned the "
+                    "login form again. The login form requires a "
+                    "CAPTCHA (Cloudflare Turnstile/reCAPTCHA) token "
+                    "that this fetch path cannot produce. Use "
+                    "use_camoufox:true with use_browser_cache:false "
+                    "under [www.royalroad.com] in personal.ini." % email)
             raise exceptions.FailedToLogin(
                 self.url,
                 "Failed to login as %s -- RoyalRoad returned the "
