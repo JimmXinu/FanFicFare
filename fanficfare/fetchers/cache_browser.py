@@ -55,13 +55,14 @@ class BrowserCacheDecorator(FetcherDecorator):
                            referer=None,
                            usecache=True,
                            image=False):
+        if not usecache:
+            return chainfn(method, url, parameters=parameters, referer=referer,
+                           usecache=usecache, image=image)
         with self.cache_lock:
-            # logger.debug("BrowserCacheDecorator fetcher_do_request")
             fromcache=True
 
             open_pages_in_browser_tries_limit = int(fetcher.getConfig("open_pages_in_browser_tries_limit",6))
 
-            # if usecache: # Ignore usecache flag--it's for BasicCache.
             try:
                 parsedUrl = urlparse(url)
                 if domain_open_tries.get(parsedUrl.netloc,0) >= open_pages_in_browser_tries_limit:
