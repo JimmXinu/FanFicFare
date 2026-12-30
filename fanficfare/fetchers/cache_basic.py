@@ -29,6 +29,23 @@ import pickle
 def pickle_load(f):
     return pickle.load(f,encoding="bytes")
 
+BOT_WALL_MARKERS = (
+    b"Making sure you're not a bot",
+    b'id="anubis_challenge"',
+    b"Just a moment...",
+)
+
+
+def looks_like_bot_wall(data):
+    """Anubis/Cloudflare challenge pages must not be cached: a stored
+    challenge page replays for every later fetch in the session."""
+    if not data:
+        return False
+    if isinstance(data, str):
+        data = data.encode('utf-8', 'ignore')
+    return any(marker in data for marker in BOT_WALL_MARKERS)
+
+
 class BasicCache(object):
     def __init__(self):
         self.cache_lock = threading.RLock()
@@ -95,14 +112,18 @@ class BasicCacheDecorator(FetcherDecorator):
                            usecache=True,
                            image=False):
         '''
-        When should cache be cleared or not used? logins, primarily
+        Only GET responses are cached: POST results (logins, age
+        verification, rating updates) must never be replayed from
+        cache, and bot-wall pages are not stored, so one challenge
+        page cannot poison the rest of the session.
         Note that usecache=False prevents lookup, but cache still saves
         result
         '''
-        # logger.debug("BasicCacheDecorator fetcher_do_request")
-        cachekey=self.cache.make_cachekey(url, parameters)
+        cacheable = method == 'GET'
+        cachekey=self.cache.make_cachekey(url, parameters) if cacheable else None
 
-        hit = usecache and self.cache.has_cachekey(cachekey) and not cachekey.startswith('file:')
+        hit = (cacheable and usecache and self.cache.has_cachekey(cachekey)
+               and not cachekey.startswith('file:'))
         logger.debug(make_log('BasicCache',method,url,hit=hit))
         if hit:
             data,redirecturl = self.cache.get_from_cache(cachekey)
@@ -119,11 +140,8 @@ class BasicCacheDecorator(FetcherDecorator):
 
         data = fetchresp.content
 
-        ## don't re-cache, which includes file://, marked fromcache
-        ## down in RequestsFetcher.  I can foresee using the dev CLI
-        ## saved-cache and wondering why file changes aren't showing
-        ## up.
-        if not fetchresp.fromcache:
+        if (cacheable and not fetchresp.fromcache
+                and not looks_like_bot_wall(data)):
             self.cache.set_to_cache(cachekey,data,fetchresp.redirecturl)
         return fetchresp
 

@@ -24,6 +24,8 @@ from http.cookiejar import LWPCookieJar, MozillaCookieJar
 from ..ensure import ensure_binary
 
 class FetcherResponse(object):
+    """fromcache marks a result that did not come from the network;
+    RequestsFetcher sets it for file:// responses."""
     def __init__(self,content,redirecturl=None,fromcache=False,json=None):
         self.content = content
         self.redirecturl = redirecturl
