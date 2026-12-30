@@ -152,7 +152,7 @@ class RoyalRoadAdapter(BaseSiteAdapter):
                                                               email))
 
         ## need to pull empty login page first to get request token
-        login_data = self.get_request(loginUrl)
+        login_data = self.get_request(loginUrl, usecache=False)
         soup = self.make_soup(login_data)
 
         def is_bot_wall(data, sp):
@@ -229,7 +229,7 @@ class RoyalRoadAdapter(BaseSiteAdapter):
             from urllib.parse import urljoin
             postUrl = urljoin(loginUrl, action)
 
-        d = self.post_request(postUrl, params)
+        d = self.post_request(postUrl, params, usecache=False)
         if is_bot_wall(d, self.make_soup(d)):
             raise exceptions.FailedToLogin(
                 self.url,

@@ -21,6 +21,8 @@ from bs4 import BeautifulSoup
 
 from fanficfare import exceptions
 from fanficfare.adapters.adapter_royalroadcom import RoyalRoadAdapter
+from fanficfare.fetchers.base_fetcher import Fetcher, FetcherResponse
+from fanficfare.fetchers.cache_basic import BasicCache, BasicCacheDecorator
 
 
 LOGIN_FORM = """
@@ -68,8 +70,8 @@ def make_adapter(get_page, post_page, password='secret'):
     config = {'username': 'reader@example.com', 'password': password}
 
     adapter.getConfig = lambda key, default='': config.get(key, default)
-    adapter.get_request = lambda url: adapter._get_page
-    def post_request(url, params):
+    adapter.get_request = lambda url, usecache=True: adapter._get_page
+    def post_request(url, params, usecache=True):
         adapter.posted = (url, params)
         return adapter._post_page
     adapter.post_request = post_request
@@ -122,3 +124,47 @@ def test_no_password_configured_skips_login():
     adapter = make_adapter(LOGIN_FORM, '', password='')
     assert adapter.performLogin() is None
     assert adapter.posted is None
+
+
+class CountingFetcher(Fetcher):
+    """Base fetcher that records network calls and serves canned pages."""
+
+    def __init__(self):
+        super(CountingFetcher, self).__init__(lambda key, default='': '',
+                                              lambda key, default=None: default)
+        self.requests = []
+
+    def request(self, method, url, headers=None, parameters=None, json=None):
+        self.requests.append(method)
+        body = LOGIN_FORM if method == 'GET' else HOME_PAGE
+        return FetcherResponse(body.encode('utf8'), url)
+
+
+def test_login_requests_bypass_basic_cache():
+    """royalroad defaults set use_basic_cache:true and the Calibre
+    plugin shares one BasicCache across stories, so the login GET and
+    POST must never be served from it: a cached login page replays a
+    stale __RequestVerificationToken and the login POST never runs.
+    Drives the real Requestable+BasicCache chain; the stubbed
+    performLogin tests above cannot see the cache layer."""
+    fetcher = CountingFetcher()
+    BasicCacheDecorator(BasicCache()).decorate_fetcher(fetcher)
+
+    class FakeConfiguration:
+        def get_fetcher(self, url=None, make_new=False):
+            return fetcher
+
+    config = {'username': 'reader@example.com', 'password': 'secret'}
+    adapter = RoyalRoadAdapter.__new__(RoyalRoadAdapter)
+    adapter.username = 'NoneGiven'
+    adapter.password = ''
+    adapter.url = 'https://www.royalroad.com/fiction/84749'
+    adapter.configuration = FakeConfiguration()
+    adapter.getConfig = lambda key, default='': config.get(key, default)
+    adapter.getConfigList = lambda key, default=None: \
+        (default if default is not None else config.get(key, []))
+    adapter.make_soup = lambda data: BeautifulSoup(data or '', 'html.parser')
+
+    assert adapter.performLogin() is True
+    assert adapter.performLogin() is True
+    assert fetcher.requests == ['GET', 'POST', 'GET', 'POST']
