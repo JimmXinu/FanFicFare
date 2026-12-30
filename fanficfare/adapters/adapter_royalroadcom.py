@@ -136,6 +136,20 @@ class RoyalRoadAdapter(BaseSiteAdapter):
     # by their real names, treats "still looking at a password field
     # after POST" as failure, and reports a bot-wall page as a
     # bot-wall -- not as bad credentials.
+    def _session_is_authenticated(self):
+        try:
+            data = self.get_request('https://' + self.getSiteDomain() +
+                                    '/home', usecache=False)
+        except Exception as e:
+            logger.debug("session probe failed (%s); logging in" % e)
+            return False
+        soup = self.make_soup(data)
+        return bool(soup.find('a', href=re.compile(r'/account/(logout|signout)'))
+                    or soup.find('form',
+                                 {'action': re.compile(r'/account/(logout|signout)')})
+                    or soup.find('a', href=re.compile(r'/user/profile/'))
+                    or "Sign out" in data)
+
     def performLogin(self):
         if self.password:
             email = self.username
@@ -146,6 +160,13 @@ class RoyalRoadAdapter(BaseSiteAdapter):
 
         if not password:
             return
+
+        # RR serves the login form to authenticated sessions, so the
+        # login page cannot tell us whether we are already logged in;
+        # probe a page that reveals session state instead.
+        if self._session_is_authenticated():
+            logger.debug("RR session already authenticated; skipping login")
+            return True
 
         loginUrl = 'https://' + self.getSiteDomain() + '/account/login'
         logger.debug("Will now login to URL (%s) as (%s)" % (loginUrl,

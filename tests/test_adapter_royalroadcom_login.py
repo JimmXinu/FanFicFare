@@ -180,7 +180,7 @@ def test_login_requests_bypass_basic_cache():
 
     assert adapter.performLogin() is True
     assert adapter.performLogin() is True
-    assert fetcher.requests == ['GET', 'POST', 'GET', 'POST']
+    assert fetcher.requests == ['GET', 'GET', 'POST', 'GET', 'GET', 'POST']
 
 
 def make_captcha_adapter(fetcher, get_page=LOGIN_FORM_CAPTCHA):
@@ -276,3 +276,72 @@ def test_already_logged_in_refailure_is_success():
     adapter.post_request = fail_post
 
     assert adapter.performLogin() is True
+
+
+LOGGED_IN_HOME = """
+<html><body>
+<form method="post" class="inline" action="/account/logout">
+<button type="submit">Log Out</button>
+</form>
+</body></html>
+"""
+
+ANON_HOME = """
+<html><body>Welcome to Royal Road</body></html>
+"""
+
+
+def make_probe_adapter(home_page, home_raises=False):
+    get_urls = []
+    submit_calls = []
+
+    class FakeFetcher:
+        def submit_form(self, url, fields, submit=''):
+            submit_calls.append((url, fields))
+            return HOME_PAGE.encode('utf8')
+
+    class FakeConfiguration:
+        def get_fetcher(self, url=None, make_new=False):
+            return FakeFetcher()
+
+    def fake_get_request(url, referer=None, usecache=True):
+        get_urls.append(url)
+        if url.endswith('/home'):
+            if home_raises:
+                raise exceptions.HTTPErrorFFF(url, 500, 'boom', None)
+            return home_page
+        return LOGIN_FORM_CAPTCHA
+
+    config = {'username': 'reader@example.com', 'password': 'secret'}
+    adapter = RoyalRoadAdapter.__new__(RoyalRoadAdapter)
+    adapter.username = 'NoneGiven'
+    adapter.password = ''
+    adapter.url = 'https://www.royalroad.com/fiction/84749'
+    adapter.configuration = FakeConfiguration()
+    adapter.getConfig = lambda key, default='': config.get(key, default)
+    adapter.getConfigList = lambda key, default=None: \
+        (default if default is not None else config.get(key, []))
+    adapter.make_soup = lambda data: BeautifulSoup(data or '', 'html.parser')
+    adapter.get_request = fake_get_request
+    return adapter, get_urls, submit_calls
+
+
+def test_session_probe_skips_login_when_authenticated():
+    adapter, get_urls, submit_calls = make_probe_adapter(LOGGED_IN_HOME)
+    assert adapter.performLogin() is True
+    assert submit_calls == []
+    assert 'https://www.royalroad.com/account/login' not in get_urls
+
+
+def test_session_probe_anonymous_proceeds_to_login():
+    adapter, get_urls, submit_calls = make_probe_adapter(ANON_HOME)
+    assert adapter.performLogin() is True
+    assert len(submit_calls) == 1
+    assert 'https://www.royalroad.com/account/login' in get_urls
+
+
+def test_session_probe_error_proceeds_to_login():
+    adapter, get_urls, submit_calls = make_probe_adapter(ANON_HOME,
+                                                         home_raises=True)
+    assert adapter.performLogin() is True
+    assert len(submit_calls) == 1
