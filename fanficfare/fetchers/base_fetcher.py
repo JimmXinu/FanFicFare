@@ -132,6 +132,12 @@ class Fetcher(object):
                                      usecache=usecache)
         return fetchresp.content
 
+    def submit_form(self, url, fields, submit=''):
+        """Fill and submit the page's own form.  Raises
+        NotImplementedError when this fetcher's transport cannot drive
+        a form (see CamoufoxFetcher.submit_form)."""
+        raise NotImplementedError('this fetcher cannot submit forms')
+
     def get_request_redirected(self, url,
                                referer=None,
                                usecache=True,

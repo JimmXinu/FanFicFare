@@ -204,6 +204,65 @@ class RoyalRoadAdapter(BaseSiteAdapter):
                 "use_camoufox:true (Calibre plugin) under "
                 "[www.royalroad.com]." % (loginUrl, email))
 
+        def check_login_result(d):
+            if is_bot_wall(d, self.make_soup(d)):
+                raise exceptions.FailedToLogin(
+                    self.url,
+                    "RoyalRoad served a bot-check page (Anubis/Cloudflare) "
+                    "when FanFicFare submitted the login for %s, so the "
+                    "login did not go through. Use the Calibre plugin "
+                    "with use_camoufox:true and use_browser_cache:false "
+                    "under [www.royalroad.com] in personal.ini." % email)
+            result_soup = self.make_soup(d)
+            result_form = find_login_form(result_soup)
+            if result_form is not None:
+                logger.info("Failed to login to URL %s as %s -- still on "
+                            "login form after submit" % (loginUrl, email))
+                if result_form.find('input',
+                                    {'name': re.compile(r'captcha|turnstile', re.I)}):
+                    raise exceptions.FailedToLogin(
+                        self.url,
+                        "Failed to login as %s -- RoyalRoad returned the "
+                        "login form again. The login form requires a "
+                        "CAPTCHA (Cloudflare Turnstile/reCAPTCHA) token "
+                        "that this fetch path cannot produce. Use "
+                        "use_camoufox:true with use_browser_cache:false "
+                        "under [www.royalroad.com] in personal.ini." % email)
+                raise exceptions.FailedToLogin(
+                    self.url,
+                    "Failed to login as %s -- RoyalRoad returned the "
+                    "login form again. Check that the username in "
+                    "personal.ini is your RoyalRoad EMAIL address (not "
+                    "your display name) and that the password is correct."
+                    % email)
+            return True
+
+        # A captcha-protected login form cannot be copied into a plain
+        # POST: the widget-resolved token only exists in the live DOM.
+        if form.find('input', {'name': re.compile(r'captcha|turnstile', re.I)}):
+            fields = {}
+            for field in form.find_all('input'):
+                name = field.get('name')
+                if not name:
+                    continue
+                ftype = (field.get('type') or 'text').lower()
+                if ftype in ('hidden', 'checkbox', 'submit', 'button'):
+                    continue
+                if ftype == 'password':
+                    fields['input[name="%s"]' % name] = password
+                elif name.lower() == 'email' or ftype == 'email':
+                    fields['input[name="%s"]' % name] = email
+            if fields:
+                try:
+                    d = self.submit_form(loginUrl, fields)
+                except NotImplementedError:
+                    d = None
+                except Exception as e:
+                    logger.debug("form submit failed (%s); using POST" % e)
+                    d = None
+                if d is not None:
+                    return check_login_result(d)
+
         params = {}
         email_field = 'Email'
         password_field = 'password'
@@ -230,37 +289,7 @@ class RoyalRoadAdapter(BaseSiteAdapter):
             postUrl = urljoin(loginUrl, action)
 
         d = self.post_request(postUrl, params, usecache=False)
-        if is_bot_wall(d, self.make_soup(d)):
-            raise exceptions.FailedToLogin(
-                self.url,
-                "RoyalRoad served a bot-check page (Anubis/Cloudflare) "
-                "when FanFicFare submitted the login for %s, so the "
-                "login did not go through. Use the Calibre plugin "
-                "with use_camoufox:true and use_browser_cache:false "
-                "under [www.royalroad.com] in personal.ini." % email)
-        result_soup = self.make_soup(d)
-        result_form = find_login_form(result_soup)
-        if result_form is not None:
-            logger.info("Failed to login to URL %s as %s -- still on "
-                        "login form after POST" % (loginUrl, email))
-            if result_form.find('input',
-                                {'name': re.compile(r'captcha|turnstile', re.I)}):
-                raise exceptions.FailedToLogin(
-                    self.url,
-                    "Failed to login as %s -- RoyalRoad returned the "
-                    "login form again. The login form requires a "
-                    "CAPTCHA (Cloudflare Turnstile/reCAPTCHA) token "
-                    "that this fetch path cannot produce. Use "
-                    "use_camoufox:true with use_browser_cache:false "
-                    "under [www.royalroad.com] in personal.ini." % email)
-            raise exceptions.FailedToLogin(
-                self.url,
-                "Failed to login as %s -- RoyalRoad returned the "
-                "login form again. Check that the username in "
-                "personal.ini is your RoyalRoad EMAIL address (not "
-                "your display name) and that the password is correct."
-                % email)
-        return True
+        return check_login_result(d)
 
     ## RR chapter URL only requires the chapter ID number field to be correct, story ID and title values are ignored
     ## URL format after the domain /fiction/ is long form, storyID/storyTitle/chapter/chapterID/chapterTitle

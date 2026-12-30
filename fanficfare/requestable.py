@@ -111,6 +111,11 @@ class Requestable(Configurable):
         data = self.decode_data(data)
         return data
 
+    def submit_form(self, url, fields, submit=''):
+        data = self.configuration.get_fetcher(url).submit_form(
+            url, fields, submit)
+        return self.decode_data(data)
+
     def get_request_redirected(self, url,
                                referer=None,
                                usecache=True):

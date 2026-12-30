@@ -68,6 +68,19 @@ class CamoufoxFetcher(Fetcher):
             self.browser = CamoufoxBrowserSingleton(self.getConfig("do_camoufox_warmup")).clone_browser()
         return self.browser
 
+    def submit_form(self, url, fields, submit='', timeout=None):
+        browser = self.get_browser()
+        if not hasattr(browser, 'submit_form'):
+            raise NotImplementedError(
+                'this Camoufox browser implementation cannot submit forms')
+        if timeout is None:
+            timeout = float(self.getConfig("connect_timeout", 60.0))
+        resp = browser.submit_form(url, fields, submit=submit, timeout=timeout)
+        try:
+            return resp.read()
+        finally:
+            resp.close()
+
     def request(self,method,url,headers=None,parameters=None):
         '''Returns a FetcherResponse regardless of mechanism'''
         if method not in ('GET','POST'):

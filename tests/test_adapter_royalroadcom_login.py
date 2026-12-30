@@ -181,3 +181,68 @@ def test_login_requests_bypass_basic_cache():
     assert adapter.performLogin() is True
     assert adapter.performLogin() is True
     assert fetcher.requests == ['GET', 'POST', 'GET', 'POST']
+
+
+def make_captcha_adapter(fetcher, get_page=LOGIN_FORM_CAPTCHA):
+    class FakeConfiguration:
+        def get_fetcher(self, url=None, make_new=False):
+            return fetcher
+
+    config = {'username': 'reader@example.com', 'password': 'secret'}
+    adapter = RoyalRoadAdapter.__new__(RoyalRoadAdapter)
+    adapter.username = 'NoneGiven'
+    adapter.password = ''
+    adapter.url = 'https://www.royalroad.com/fiction/84749'
+    adapter.configuration = FakeConfiguration()
+    adapter.getConfig = lambda key, default='': config.get(key, default)
+    adapter.getConfigList = lambda key, default=None: \
+        (default if default is not None else config.get(key, []))
+    adapter.make_soup = lambda data: BeautifulSoup(data or '', 'html.parser')
+    adapter.get_request = lambda url, usecache=True: get_page
+    return adapter
+
+
+def test_captcha_form_uses_form_submit_when_supported():
+    calls = []
+
+    class FakeFetcher:
+        def submit_form(self, url, fields, submit=''):
+            calls.append((url, fields))
+            return HOME_PAGE.encode('utf8')
+
+    adapter = make_captcha_adapter(FakeFetcher())
+
+    def fail_post(url, params, usecache=True):
+        raise AssertionError('post_request must not run when form submit works')
+    adapter.post_request = fail_post
+
+    assert adapter.performLogin() is True
+    url, fields = calls[0]
+    assert url == 'https://www.royalroad.com/account/login'
+    assert fields == {'input[name="Email"]': 'reader@example.com',
+                      'input[name="Password"]': 'secret'}
+
+
+def test_captcha_form_falls_back_to_post_when_form_submit_unsupported():
+    class UnsupportedFetcher:
+        def submit_form(self, url, fields, submit=''):
+            raise NotImplementedError
+
+    adapter = make_captcha_adapter(UnsupportedFetcher())
+    adapter.post_request = lambda url, params, usecache=True: HOME_PAGE
+
+    assert adapter.performLogin() is True
+    assert adapter.post_request is not None
+
+
+def test_captcha_form_submit_refailure_is_failed_to_login():
+    class FakeFetcher:
+        def submit_form(self, url, fields, submit=''):
+            return LOGIN_FORM_CAPTCHA.encode('utf8')
+
+    adapter = make_captcha_adapter(FakeFetcher())
+    adapter.post_request = lambda url, params, usecache=True: HOME_PAGE
+
+    with pytest.raises(exceptions.FailedToLogin) as excinfo:
+        adapter.performLogin()
+    assert 'login form again' in str(excinfo.value)
