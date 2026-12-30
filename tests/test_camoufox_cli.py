@@ -12,6 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs
 
 import pytest
+from bs4 import BeautifulSoup
 
 from fanficfare.fetchers.camoufoxbrowser_cli import Browser
 
@@ -39,6 +40,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/missing':
             self.send_response(404)
             self.end_headers()
+            return
+        if self.path == '/captcha':
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.end_headers()
+            body = ('<html><body><form>'
+                    '<input type="hidden" name="cf-turnstile-response" value="">'
+                    '</form><script>setTimeout(function () {'
+                    'document.querySelector("input[name=cf-turnstile-response]")'
+                    '.setAttribute("value", "SOLVED-TOKEN");'
+                    '}, 1000);</script></body></html>')
+            self.wfile.write(body.encode('utf-8'))
             return
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -133,5 +146,17 @@ def test_timeout_does_not_return_the_previous_document(browser, server):
         tab.open(server + '/page').close()
         with pytest.raises(URLError):
             tab.open(server + '/slow', timeout=0.1)
+    finally:
+        tab.release()
+
+
+def test_open_waits_for_captcha_widget_to_fill(browser, server):
+    tab = browser.clone_browser()
+    try:
+        with tab.open(server + '/captcha') as response:
+            content = response.read().decode('utf-8')
+        soup = BeautifulSoup(content, 'html.parser')
+        el = soup.find('input', attrs={'name': 'cf-turnstile-response'})
+        assert el is not None and el.get('value') == 'SOLVED-TOKEN'
     finally:
         tab.release()

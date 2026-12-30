@@ -161,6 +161,7 @@ class BrowserTab:
             final_url = self._page.url
             if not 200 <= status < 300:
                 raise HTTPError(final_url, status, response.status_text, {}, None)
+            self._wait_for_captcha(timeout)
             content_type = response.headers.get('content-type', '') if response else 'text/html'
             if 'html' in content_type:
                 # The adapter receives UTF-8, irrespective of the server's original
@@ -178,6 +179,23 @@ class BrowserTab:
             return Response(content, final_url, status)
         except self._owner._error as e:
             raise URLError(str(e)) from e
+
+    # Cloudflare Turnstile and reCAPTCHA widgets fill their response
+    # inputs asynchronously after load; a login form copied before that
+    # carries an empty token and the site rejects the POST.
+    def _wait_for_captcha(self, timeout):
+        try:
+            self._page.wait_for_function(
+                """() => {
+                    const inputs = Array.from(
+                        document.querySelectorAll('input'))
+                        .filter(el => /captcha|turnstile/i.test(el.name || ''));
+                    return inputs.length === 0 ||
+                           inputs.every(el => el.value);
+                }""",
+                timeout=min(float(timeout), 15.0) * 1000)
+        except self._owner._timeout_error:
+            logger.debug('captcha response fields still empty after wait')
 
     def _fetch(self, url, data, timeout):
         if self._page.url == 'about:blank':
