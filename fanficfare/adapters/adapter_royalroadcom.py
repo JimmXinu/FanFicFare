@@ -382,8 +382,7 @@ class RoyalRoadAdapter(BaseSiteAdapter):
             if not "Unspecified" in genre:
                 self.story.addToList('genre',genre)
 
-        # logger.debug(soup.select('div#chapterHeroData span.bg-accent'))
-        for label in [stripHTML(a) for a in soup.select('div#chapterHeroData span.bg-accent')]:
+        for label in [stripHTML(a) for a in soup.select('div#chapterHeroData span.bg-surface-alt')]:
             if 'COMPLETED' == label:
                 self.story.setMetadata('status', 'Completed')
             elif 'ONGOING' == label:
