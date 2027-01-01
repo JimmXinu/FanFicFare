@@ -140,12 +140,21 @@ class StoriesOnlineNetAdapter(BaseSiteAdapter):
         params['cmd'] = 'LOGIN'
         form_tag = soup.find('form')
         if form_tag.has_attr('action'):
-            postAction = ['action']
+            postAction = form_tag['action']
         else:
             postAction = '/'
         postUrl = urljoin(useurl,postAction)
         data = self.post_request(postUrl,params,usecache=False)
         # logger.debug(data)
+
+        # there is a "want to set up a passkey" page now:
+        if 'noPasskey' in data:
+            soup = self.make_soup(data)
+            link = soup.find('a', id='noPasskey')
+            query = link['href']
+            getUrl = urljoin(postUrl,query)
+            data = self.get_request(getUrl)
+
         while '<h2>Enter TOTP Code:</h2>' in data:
             if self.totp:
                 logger.debug("Trying to TOTP with %s code."%self.totp)
