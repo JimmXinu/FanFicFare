@@ -110,18 +110,16 @@ class SoFurryComAdapter(BaseSiteAdapter):
             else:
                 raise e
 
-        soup = self.make_soup(data)
         if self.getConfig("always_login") and 'aria-label="Upload content"' not in data:
             self.performLogin(self.url)
             data = self.get_request(self.url,usecache=False)
-            soup = self.make_soup(data)
 
         if self.is_story_url:
             turbo_stream = self.get_request(self.url+".data",usecache=True)
             turbo_stream_dict = self.decode(turbo_stream)
-            self.story.setMetadata('author', turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["author"]["username"])
-            self.story.setMetadata('authorUrl', "https://"+self.getSiteDomain()+"/u/"+turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["author"]["handle"])
-            self.story.setMetadata('authorId', turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["author"]["handle"])
+            self.story.setMetadata('author', turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["author"]["username"])
+            self.story.setMetadata('authorUrl', "https://"+self.getSiteDomain()+"/u/"+turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["author"]["handle"])
+            self.story.setMetadata('authorId', turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["author"]["handle"])
         else:
             split_url = self.url.split("?")
             turbo_stream = self.get_request(split_url[0]+".data?"+split_url[1],usecache=True)
@@ -184,7 +182,7 @@ class SoFurryComAdapter(BaseSiteAdapter):
                         raise e
 
                 story_turbostream = self.decode(data)
-                story_chapters = [d for d in story_turbostream["routes/submission.$id"]["data"]["submission"]["content"] if d['extension'] in ["txt", "html"]]
+                story_chapters = [d for d in story_turbostream["features/submissions/routes/submission.$id"]["data"]["submission"]["content"] if d['extension'] in ["txt", "html"]]
                 len_chapters = len(story_chapters)
                 for chapter in story_chapters:
                     # Chapter urls expire X-Amz-Expires=600 (10 minutes)
@@ -202,27 +200,27 @@ class SoFurryComAdapter(BaseSiteAdapter):
             logger.debug(self.story.getMetadata('datePublished'))
             return
 
-        self.story.setMetadata('title', turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["title"])
+        self.story.setMetadata('title', turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["title"])
 
-        chapters = turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["content"]
+        chapters = turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["content"]
         for chapter in chapters:
-            chap_title = chapter["title"] or turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["title"]
+            chap_title = chapter["title"] or turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["title"]
             self.add_chapter(chap_title,chapter["displayUrl"],
             {'numWords':chapter["meta"]["wordCount"]})
 
-            numWords += int(chapter["meta"]["wordCount"])
+            if chapter["meta"]["wordCount"]:
+                numWords += int(chapter["meta"]["wordCount"])
 
         self.story.setMetadata('numWords', numWords)
 
-        div_chap_tags = soup.select(r'div.px-4.md\:px-8.py-6.space-y-4.lg\:flex-1.lg\:border-r.lg\:border-border > div.flex.flex-wrap.gap-1\.5 > a')
-        story_tags.extend([stripHTML(tag) for tag in div_chap_tags])
-        self.story.extendList('genre', story_tags)
+        self.story.extendList('genre', turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["tags"])
+        logger.debug(self.story.getMetadata('genre'))
 
-        date_posted = turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["publishedAt"]
+        date_posted = turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["publishedAt"]
         self.story.setMetadata('datePublished', makeDate(date_posted, self.dateformat))
         logger.debug(self.story.getMetadata('datePublished'))
 
-        rated = turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["rating"]
+        rated = turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["rating"]
         if rated >= 20:
             self.story.setMetadata('rating', "Adult")
         elif rated >= 10:
@@ -231,10 +229,10 @@ class SoFurryComAdapter(BaseSiteAdapter):
             self.story.setMetadata('rating', "Clean")
         logger.debug(self.story.getMetadata('rating'))
 
-        self.setDescription(self.url, turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["description"])
+        self.setDescription(self.url, turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["description"])
 
         if get_cover:
-            img = turbo_stream_dict["routes/submission.$id"]["data"]["submission"]["coverUrl"]
+            img = turbo_stream_dict["features/submissions/routes/submission.$id"]["data"]["submission"]["coverUrl"]
             if img:
                 self.setCoverImage(self.url,img)
 
