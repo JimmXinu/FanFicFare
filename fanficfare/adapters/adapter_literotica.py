@@ -106,6 +106,30 @@ class LiteroticaSiteAdapter(BaseSiteAdapter):
         self.story.setMetadata('storyId',self.parsedUrl.path.split('/',)[-1])
         # logger.debug("language:%s"%self.story.getMetadata('language'))
 
+    def set_language_from_data(self,data,story_jsdict):
+        """
+        Set language from the story's data instead of the URL's
+        language subdomain, which www URLs don't have.  The story data
+        has the site's language id, and every page includes the site's
+        language table:
+        languages:{en:{id:1,shortname:"en",longname:"English"},...}
+        """
+        m = re.search(r'[{,]language:(\d+)', story_jsdict) or \
+            re.search(r'[{,]newlanguage:(\d+)', story_jsdict)
+        if not m:
+            logger.debug("No language id in story data")
+            return
+        languages = dict( (langid,(short,name)) for (langid,short,name) in
+                          re.findall(r'\{id:(\d+),shortname:"([^"]*)",longname:"([^"]*)"\}', data) )
+        if m.group(1) not in languages:
+            logger.debug("Language id %s not in site's language table"%m.group(1))
+            return
+        (short,name) = languages[m.group(1)]
+        if short == 'ot': # 'Other'
+            return
+        self.story.setMetadata('language',name)
+        self.story.setMetadata('langcode',short)
+
     ## apply clean_chapter_titles
     def add_chapter(self,chapter_title,url,othermeta={}):
         if self.getConfig("clean_chapter_titles"):
@@ -211,6 +235,7 @@ class LiteroticaSiteAdapter(BaseSiteAdapter):
         story_jsdict_point = re.search(r'_\$HY\.r\[\"(?:seriesInfo|workData)\[\\\".+?\"]=\$R\[\d+]=\((.+?)=', data).group(1)
         story_jsdict = re.search(r'\(' + re.escape(story_jsdict_point) + r',\$R\[\d+?]=(.+?)_\$HY\.r', data).group(1)
         js_series_id = None
+        self.set_language_from_data(data,story_jsdict)
 
         ## common between one-shots and multi-chapters
         # title
