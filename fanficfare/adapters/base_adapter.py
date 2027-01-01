@@ -1147,16 +1147,6 @@ try to download.</p>
                 # except AttributeError as ae:
                 #     logger.info("Parsing for normalize_text_links failed...")
 
-        # find_all() below only visits descendants, so the tag passed
-        # in (e.g. a <pre> holding the whole chapter) needs the same
-        # renaming applied separately.
-        if soup.name in self.getConfigList('replace_tags_with_spans',['u']):
-            soup['class']=soup.name
-            soup.name='span'
-        if soup.name in ['center']:
-            soup['class']=soup.name
-            soup.name='div'
-
         try:
             # python doesn't have a do-while loop.
             found_empty=True
@@ -1169,7 +1159,8 @@ try to download.</p>
                     # show up differently and doing stripHTML() also
                     # catches <br> etc.
                     soup = BeautifulSoup(str(soup),'html5lib')
-                for t in soup.find_all(recursive=True):
+                # add soup tag itself to list to process.
+                for t in [soup] + [ x for x in soup.find_all(recursive=True) ]:
                     for attr in self.get_attr_keys(t):
                         if attr not in acceptable_attributes:
                             del t[attr] ## strip all tag attributes except acceptable_attributes
