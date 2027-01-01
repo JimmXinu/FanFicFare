@@ -113,6 +113,7 @@ imagetypes = {
     'image/png':'png',
     'image/gif':'gif',
     'image/svg+xml':'svg',
+    'image/webp':'webp',
     }
 
 PLUGIN_ICONS = ['images/icon.png']
