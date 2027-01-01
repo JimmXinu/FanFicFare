@@ -17,6 +17,7 @@
 
 import sys
 import re
+import subprocess
 
 import configparser
 from configparser import DEFAULTSECT, ParsingError
@@ -436,6 +437,7 @@ def get_valid_keywords():
                  'output_filename',
                  'output_filename_safepattern',
                  'password',
+                 'password_cmd',
                  'post_process_cmd',
                  'preserved_chapter_mark',
                  'rating_titles',
@@ -693,6 +695,9 @@ class Configuration(ConfigParser):
                     except:
                         pass
 
+        if key == "password":
+            return self.has_config(sections, "password_cmd")
+
         return False
 
     # used by adapters & writers, non-convention naming style
@@ -741,6 +746,22 @@ class Configuration(ConfigParser):
                         break
                     except (configparser.NoOptionError, configparser.NoSectionError) as e:
                         pass
+
+            if not found_val and key == "password":
+                password_cmd = self.get_config(sections, "password_cmd")
+                if password_cmd:
+                    try:
+                        result = subprocess.run(
+                            password_cmd,
+                            shell=True,
+                            capture_output=True,
+                            text=True,
+                            check=True,
+                        )
+                        val = result.stdout.rstrip('\r\n')
+                        found_val = True
+                    except Exception as e:
+                        logger.warning("password_cmd failed (%s): %s" % (password_cmd, e))
 
             for section in sections[::-1]:
                 # 'martian smiley' [::-1] reverses list by slicing whole list with -1 step.
