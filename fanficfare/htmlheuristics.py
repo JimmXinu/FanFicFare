@@ -263,6 +263,16 @@ def replace_br_with_p(body):
 def is_valid_block(block):
     return str(block).find('<') == 0 and str(block).find('<!') != 0
 
+def strip_breaks(body):
+    """Remove whitespace and [br /] from both ends of body."""
+    br = u'[br /]'
+    body = body.strip()
+    while body.startswith(br):
+        body = body[len(br):].lstrip()
+    while body.endswith(br):
+        body = body[:-len(br)].rstrip()
+    return body
+
 def soup_up_div(body):
     blockTags = ['address', 'aside', 'blockquote', 'del', 'div', 'dl', 'fieldset', 'form', 'ins', 'noscript', 'ol', 'p', 'pre', 'table', 'ul']
     recurseTags = ['blockquote', 'div', 'noscript']
@@ -285,7 +295,7 @@ def soup_up_div(body):
             if  type(i) == bs.Tag:
                 if  i.name in blockTags:
                     if lastElement > 1:
-                        body = body.strip(r'\s*(\[br\ \/\]\s*)*\s*')
+                        body = strip_breaks(body)
                         body += u'{/p}'
 
                     lastElement = 1
@@ -296,7 +306,7 @@ def soup_up_div(body):
                     body += s.strip() + '\n'
                 else:
                     if lastElement == 1:
-                        body = body.strip(r'\s*(\[br\ \/\]\s*)*\s*')
+                        body = strip_breaks(body)
                         body += u'{p}'
 
                     lastElement = 2
@@ -307,14 +317,14 @@ def soup_up_div(body):
                 pass
             else:
                 if lastElement == 1:
-                    body = body.strip(r'\s*(\[br\ \/\]\s*)*\s*')
+                    body = strip_breaks(body)
                     body += u'{p}'
 
                 lastElement = 3
                 body += s
 
     if lastElement > 1:
-        body = body.strip(r'\s*(\[br\ \/\]\s*)*\s*')
+        body = strip_breaks(body)
         body += u'{/p}'
 
     body = body.replace(u'[br /]', u'<br />')
